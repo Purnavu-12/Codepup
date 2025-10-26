@@ -1,13 +1,26 @@
 import React, { useState, useEffect } from 'react';
 import { BookOpen, Code, Database, Brain, Trophy, Menu, X, CheckCircle, Circle, Play, Clock, Zap, Target, Award } from 'lucide-react';
 import { Chatbot } from './components/Chatbot';
+import { supabase } from './integrations/supabase/client';
+import { Badges } from './components/Badges';
+import { Leaderboard } from './components/Leaderboard';
+import { SignIn } from './components/SignIn';
+import { SignUp } from './components/SignUp';
+import { LessonPage } from './components/LessonPage';
 
 const LearnToDo = () => {
   const [activeSection, setActiveSection] = useState('home');
   const [selectedCourse, setSelectedCourse] = useState(null);
+  const [selectedLesson, setSelectedLesson] = useState(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [completedLessons, setCompletedLessons] = useState({});
   const [userProgress, setUserProgress] = useState({});
+  const [userScore, setUserScore] = useState(0);
+  const [userBadges, setUserBadges] = useState([]);
+  const [userStreak, setUserStreak] = useState(0);
+  const [lastLessonDate, setLastLessonDate] = useState(null);
+  const [user, setUser] = useState(null);
 
   const courses = [
     {
@@ -116,10 +129,14 @@ const LearnToDo = () => {
 
   const toggleLesson = (courseId, moduleIdx, topicIdx) => {
     const key = `${courseId}-${moduleIdx}-${topicIdx}`;
-    setCompletedLessons(prev => ({
-      ...prev,
-      [key]: !prev[key]
-    }));
+    setCompletedLessons(prev => {
+      const newCompleted = { ...prev, [key]: !prev[key] };
+      if (newCompleted[key]) {
+        setUserScore(prevScore => prevScore + 10);
+        updateStreak();
+      }
+      return newCompleted;
+    });
   };
 
   useEffect(() => {
@@ -135,6 +152,53 @@ const LearnToDo = () => {
     });
     setUserProgress(progress);
   }, [completedLessons]);
+
+  const updateStreak = () => {
+    const today = new Date();
+    if (lastLessonDate) {
+      const diffTime = today.getTime() - lastLessonDate.getTime();
+      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+      if (diffDays === 1) {
+        setUserStreak(prevStreak => prevStreak + 1);
+      } else if (diffDays > 1) {
+        setUserStreak(1);
+      }
+    } else {
+      setUserStreak(1);
+    }
+    setLastLessonDate(today);
+  };
+
+  useEffect(() => {
+    const { data: authListener } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        setUser(session?.user ?? null);
+      }
+    );
+
+    return () => {
+      authListener.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    const newBadges = [];
+    if (userScore >= 50 && !userBadges.includes('Newbie')) {
+      newBadges.push('Newbie');
+    }
+    if (userScore >= 100 && !userBadges.includes('Apprentice')) {
+      newBadges.push('Apprentice');
+    }
+    if (userScore >= 250 && !userBadges.includes('Journeyman')) {
+      newBadges.push('Journeyman');
+    }
+    if (userScore >= 500 && !userBadges.includes('Master')) {
+      newBadges.push('Master');
+    }
+    if (newBadges.length > 0) {
+      setUserBadges(prevBadges => [...prevBadges, ...newBadges]);
+    }
+  }, [userScore, userBadges]);
 
   const HomePage = () => (
     <div>
@@ -219,6 +283,46 @@ const LearnToDo = () => {
     </div>
   );
 
+  const LeaderboardPage = () => (
+    <div className="max-w-6xl mx-auto">
+      <div className="text-center mb-16">
+        <h1 className="text-5xl font-black mb-4">Leaderboard</h1>
+        <p className="text-xl text-gray-700">See who is on top of the leaderboard</p>
+      </div>
+      <Leaderboard />
+    </div>
+  );
+
+  const SignInPage = () => (
+    <div className="max-w-md mx-auto">
+      <SignIn />
+      <p className="text-center mt-4">
+        Don't have an account?{' '}
+        <button
+          onClick={() => setActiveSection('signup')}
+          className="text-blue-600 hover:underline"
+        >
+          Sign up
+        </button>
+      </p>
+    </div>
+  );
+
+  const SignUpPage = () => (
+    <div className="max-w-md mx-auto">
+      <SignUp />
+      <p className="text-center mt-4">
+        Already have an account?{' '}
+        <button
+          onClick={() => setActiveSection('signin')}
+          className="text-blue-600 hover:underline"
+        >
+          Sign in
+        </button>
+      </p>
+    </div>
+  );
+
   const CoursesPage = () => (
     <div className="max-w-6xl mx-auto">
       <div className="text-center mb-16">
@@ -276,6 +380,20 @@ const LearnToDo = () => {
   );
 
   const CourseDetailPage = () => {
+    if (selectedLesson) {
+      return (
+        <div>
+          <button
+            onClick={() => setSelectedLesson(null)}
+            className="text-blue-600 hover:underline font-bold text-lg mb-8 inline-flex items-center gap-2"
+          >
+            ← Back to Course
+          </button>
+          <LessonPage lesson={selectedLesson} />
+        </div>
+      );
+    }
+
     if (!selectedCourse) return null;
 
     return (
@@ -327,6 +445,7 @@ const LearnToDo = () => {
             )}
 
             <h2 className="text-3xl font-black mb-8">Course Modules</h2>
+            <Badges badges={userBadges} />
             <div className="space-y-6">
               {selectedCourse.modules.map((module, moduleIdx) => (
                 <div key={moduleIdx} className="border-2 border-gray-200 rounded-2xl p-8 hover:border-gray-400 transition-all">
@@ -340,7 +459,10 @@ const LearnToDo = () => {
                       return (
                         <div
                           key={topicIdx}
-                          onClick={() => toggleLesson(selectedCourse.id, moduleIdx, topicIdx)}
+                          onClick={() => {
+                            toggleLesson(selectedCourse.id, moduleIdx, topicIdx);
+                            setSelectedLesson(topic);
+                          }}
                           className={`flex items-center gap-4 p-4 rounded-xl cursor-pointer transition-all ${
                             isCompleted ? 'bg-green-50 hover:bg-green-100' : 'bg-gray-50 hover:bg-gray-100'
                           }`}
@@ -402,8 +524,41 @@ const LearnToDo = () => {
           >
             Courses
           </button>
-          <a href="#" className="text-blue-600 hover:underline font-bold">Docs</a>
-          <a href="#" className="text-green-600 hover:underline font-bold">GitHub</a>
+          <button
+            onClick={() => setActiveSection('leaderboard')}
+            className={`font-bold hover:underline ${activeSection === 'leaderboard' ? 'text-blue-600' : 'text-gray-900'}`}
+          >
+            Leaderboard
+          </button>
+          <button
+            onClick={() => setActiveSection('leaderboard')}
+            className={`font-bold hover:underline ${activeSection === 'leaderboard' ? 'text-blue-600' : 'text-gray-900'}`}
+          >
+            Leaderboard
+          </button>
+          {user ? (
+            <button
+              onClick={() => supabase.auth.signOut()}
+              className="font-bold hover:underline text-red-600"
+            >
+              Logout
+            </button>
+          ) : (
+            <button
+              onClick={() => setActiveSection('signin')}
+              className="font-bold hover:underline text-green-600"
+            >
+              Login
+            </button>
+          )}
+          <div className="flex items-center gap-2 bg-yellow-100 text-yellow-700 font-bold px-4 py-2 rounded-full">
+            <Trophy className="w-5 h-5" />
+            <span>{userScore}</span>
+          </div>
+          <div className="flex items-center gap-2 bg-red-100 text-red-700 font-bold px-4 py-2 rounded-full">
+            <Zap className="w-5 h-5" />
+            <span>{userStreak} Day Streak</span>
+          </div>
         </div>
 
         <button
@@ -445,6 +600,11 @@ const LearnToDo = () => {
         {activeSection === 'home' && <HomePage />}
         {activeSection === 'courses' && <CoursesPage />}
         {activeSection === 'course-detail' && <CourseDetailPage />}
+        {activeSection === 'leaderboard' && <LeaderboardPage />}
+        {activeSection === 'signin' && <SignInPage />}
+        {activeSection === 'signup' && <SignUpPage />}
+        {activeSection === 'leaderboard' && <LeaderboardPage />}
+        {activeSection === 'leaderboard' && <Leaderboard />}
       </main>
 
       <footer className="text-center text-gray-400 py-8 border-t relative z-10">
