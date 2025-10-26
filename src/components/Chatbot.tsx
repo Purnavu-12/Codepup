@@ -13,7 +13,7 @@ export const Chatbot: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([
     {
       id: '1',
-      text: "Woof! 🐕 Hi there! I'm CodePup, your friendly learning assistant! Ask me anything about programming, data structures, algorithms, or any course topics!",
+      text: "Woof! 🐕 Hi there! I'm Homies AI, your friendly learning assistant! Ask me anything about programming, data structures, algorithms, or any course topics!",
       sender: 'bot',
       timestamp: new Date()
     }
@@ -133,7 +133,7 @@ export const Chatbot: React.FC = () => {
                 </svg>
               </div>
               <div>
-                <h3 className="font-black text-white text-xl">CodePup</h3>
+                <h3 className="font-black text-white text-xl">Homies AI</h3>
                 <p className="text-white text-sm opacity-90">Your Learning Assistant</p>
               </div>
             </div>
